@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Déroulé projeté</title>
+<meta name="claude:search" content="Écran de projection du déroulé de la journée pour la salle : le moment en cours en très grand, un minuteur, l'étape en cours de la quête et la suite de la journée. Pour les deux jours, Oujda ou CERAN, en mode horloge ou minuteur manuel.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion inside work: a room screen read from ten metres away
+   IDEA the departure board of a station: the current moment in huge type, the rest of the day as a list
+   PICTURE the countdown, drawn as giant digits with a progress bar that empties
+   COLOUR near-black ground, green for the running time, violet for the room moments, amber when time is up
+   TYPE IBM Plex Mono for digits and titles, IBM Plex Sans for the step line
+   LAYOUT 16:9: timer block two thirds left, the day list one third right; phone: stacked */
+:root{color-scheme:dark;--bg:#0d0d0d;--surf:#161616;--edge:#383838;--ink:#f2f0f5;--mute:#9b979f;--green:#00e05a;--violet:#a586ff;--warm:#ffb25b;--mono:"IBM Plex Mono",ui-monospace,monospace;--sans:"IBM Plex Sans",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
+.bar{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(2vw,12px);padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(#0d0d0df2,#0d0d0d00);transition:opacity .4s}
+body.idle .bar,body.idle .ctrl{opacity:0;pointer-events:none}
+.grp{display:flex;border:2px solid var(--edge)}
+.grp button,.bar a,.ctrl button{all:unset;cursor:pointer;font:600 14px var(--mono);padding:9px 12px;color:var(--mute);transition:background-color .2s,color .2s}
+.grp button.on{background:var(--green);color:var(--bg)}
+.grp.v button.on{background:var(--violet)}
+.bar a{border:2px solid var(--edge)}
+.bar .sp{flex:1}
+button:focus-visible,a:focus-visible{outline:2px solid var(--violet)}
+.stage{height:100%;display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:2.4vw;padding:6.5vh max(3vw,16px) 4vh}
+.now{display:flex;flex-direction:column;justify-content:center;gap:1.6vh}
+.chip{align-self:flex-start;font:700 clamp(14px,1.4vw,24px) var(--mono);padding:.3em .7em;border:3px solid var(--kc);color:var(--kc)}
+.title{font:700 clamp(30px,4.6vw,88px)/1.05 var(--mono);letter-spacing:-.02em;margin:0}
+.time{white-space:nowrap;font:700 clamp(80px,15vw,300px)/.9 var(--mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--green);margin:1vh 0 0}
+.time.long{font-size:clamp(60px,10.5vw,220px)}
+body.over .time{color:var(--warm);animation:pulse 1.2s ease-in-out infinite}
+body.paused .time{opacity:.45}
+@keyframes pulse{50%{opacity:.55}}
+.prog{height:clamp(10px,1.4vh,20px);background:var(--surf);border:2px solid var(--edge)}
+.prog i{display:block;height:100%;width:var(--p,0%);background:var(--green);transition:width 1s linear}
+body.over .prog i{background:var(--warm)}
+.meta{display:flex;flex-wrap:wrap;gap:1.4vw;font:600 clamp(15px,1.5vw,28px) var(--mono);color:var(--mute)}
+.meta b{color:var(--ink)}
+.step{margin-top:1.4vh;padding:1.6vh 1.6vw;border-left:.6vw solid var(--violet);background:#1d1533;font:600 clamp(20px,2.3vw,44px)/1.25 var(--sans);min-height:2.5em}
+.step small{display:block;font:600 clamp(12px,1.1vw,20px) var(--mono);color:var(--violet);margin-bottom:.3em}
+.step:empty{display:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;transition:opacity .4s}
+.ctrl button{border:2px solid var(--edge);color:var(--ink)}
+.ctrl button:hover{border-color:var(--green)}
+.list{list-style:none;margin:0;padding:0;align-self:center;display:flex;flex-direction:column;gap:.6vh;max-height:88vh;overflow:hidden}
+.list li{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:1vw;align-items:center;padding:.9vh 1vw;border-left:.45vw solid var(--kc);background:var(--surf);font:600 clamp(13px,1.35vw,26px)/1.2 var(--mono);transition:opacity .4s,background-color .4s,transform .4s;cursor:pointer}
+.list li time{font-variant-numeric:tabular-nums}
+.list li em{font-style:normal;color:var(--mute);font-size:.8em}
+.list li.past{opacity:.35}
+.list li.cur{background:#0f2a19;transform:translateX(-.6vw);outline:3px solid var(--green)}
+.list li.nxt::after{content:"ensuite";grid-column:1/-1;font-size:.65em;color:var(--violet)}
+.k-p{--kc:var(--violet)}.k-q{--kc:var(--green)}.k-r{--kc:var(--green)}.k-b{--kc:var(--edge)}
+.clock{position:fixed;left:max(3vw,16px);bottom:2vh;margin:0;font:700 clamp(16px,1.8vw,34px) var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}
+.swap{animation:sw .5s cubic-bezier(.2,.7,.2,1)}
+@keyframes sw{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(max-width:800px){body{overflow:auto}.stage{grid-template-columns:minmax(0,1fr);height:auto;padding-top:120px}.list{max-height:none}.clock{position:static;text-align:right;padding:0 16px 16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div class="bar" id="bar">
+  <a href="index.html">← Guide</a>
+  <div class="grp" id="gday"><button data-v="1">Jour 1</button><button data-v="2">Jour 2</button></div>
+  <div class="grp v" id="gsite"><button data-v="oujda">Oujda</button><button data-v="ceran">CERAN</button></div>
+  <div class="grp" id="gmode"><button data-v="manual">Minuteur</button><button data-v="clock">Suivre l'heure</button></div>
+  <span class="sp"></span>
+  <div class="grp"><button id="fs">Plein écran</button></div>
+</div>
+<div class="stage">
+  <section class="now" id="now" aria-live="polite">
+    <span class="chip" id="chip"></span>
+    <h1 class="title" id="title"></h1>
+    <p class="time" id="time">00:00</p>
+    <div class="prog"><i id="prog"></i></div>
+    <div class="meta" id="meta"></div>
+    <div class="step" id="step"></div>
+    <div class="ctrl" id="ctrl">
+      <button id="play">▶ Démarrer</button><button id="minus">− 1 min</button><button id="plus">+ 1 min</button><button id="next">Moment suivant ⏭</button><button id="reset">↺ Recommencer</button>
+    </div>
+  </section>
+  <ol class="list" id="list"></ol>
+</div>
+<p class="clock" id="clock"></p>
+<script type="application/json" id="pdata">{"1": [{"t": "09:00", "tc": "10:00", "d": 20, "m": "Présentation du jour 00", "k": "p", "len": "20 min", "site": "", "calls": []}, {"t": "09:20", "tc": "10:20", "d": 40, "m": "Jeux, sur la plateforme", "k": "p", "len": "40 min", "site": "", "calls": [[0, "Ouvrez les jeux sur la plateforme. Vous avez quarante minutes."], [30, "Encore dix minutes. Pendant ce temps, ouvrez Copilot sur l'ordinateur de A, en français."], [40, "Merci. Ouvrez la quête 1 : vous avez une heure trente, et vous commencez par la vidéo."]]}, {"t": "10:00", "tc": "11:00", "d": 90, "m": "Quête 1 : cadrer et organiser", "k": "q", "len": "1 h 30", "site": "", "calls": [[0, "Regardez la vidéo de la quête, ensemble. Trois minutes."], [5, "Étape 1 : chacun teste ses instructions sur son compte. Quête 0 pas terminée ? Finissez-la d'abord."], [10, "Étape 2 : A est au clavier."], [25, "Étape 3 : B est au clavier. Vous choisissez un réglage, puis un modèle. Un seul de chaque."], [35, "Étape 4 : A est au clavier."], [55, "Le rendu : sur onedrive.com, un dossier au nom de la quête, vos six captures dedans. Puis lancez l'audit sur la plateforme, et enregistrez-le dans Teams."], [70, "Il vous reste vingt minutes pour finir sans courir."], [90, "C'est terminé. Si votre audit n'est pas lancé sur la plateforme, lancez-le maintenant, et enregistrez-le. Dites à votre binôme une chose qu'il a faite et qui vous a aidé. Quinze minutes de pause."]]}, {"t": "11:30", "tc": "12:30", "d": 15, "m": "Pause", "k": "b", "len": "15 min", "site": "", "calls": []}, {"t": "11:45", "tc": "12:45", "d": 35, "m": "Audit 1", "k": "r", "len": "Jusqu'à 35 min", "site": "", "calls": []}, {"t": "12:20", "tc": "13:20", "d": 10, "m": "Clôture du matin", "k": "p", "len": "10 min", "site": "", "calls": []}, {"t": "12:30", "tc": "13:30", "d": 60, "m": "Déjeuner", "k": "b", "len": "1 h", "site": "", "calls": []}, {"t": "13:30", "tc": "14:30", "d": 5, "m": "Retour en salle", "k": "b", "len": "5 min", "site": "", "calls": []}, {"t": "13:35", "tc": "14:35", "d": 105, "m": "Quête 2 : connecter et chercher", "k": "q", "len": "1 h 45", "site": "", "calls": [[0, "Regardez la vidéo de la quête, ensemble."], [5, "Étape 1 : B lance Recherche. Dès que le plan de recherche s'affiche, passez à la suite : vous le retrouvez à l'étape 7."], [10, "Étape 2 : A est au clavier."], [20, "Étape 3 : B est au clavier. Cliquez d'abord sur Nouveau."], [30, "Étape 4 : A est au clavier."], [40, "Étape 5, la plus longue : vingt minutes, une seule conversation. B fait les points 1 à 3, A le point 4 : un tableur ou des diapositives, au choix."], [60, "Étape 6 : B est au clavier."], [70, "Étape 7 : A rouvre la recherche de l'étape 1, sous Récent."], [75, "Le rendu : B crée le dossier sur onedrive.com, vos sept captures dedans. Puis lancez l'audit sur la plateforme, et enregistrez-le dans Teams."], [85, "Il vous reste vingt minutes pour finir."], [105, "C'est terminé. Si votre audit n'est pas lancé, lancez-le maintenant, et enregistrez-le. Dites à votre binôme une chose qui vous a aidé. Quinze minutes de pause."]]}, {"t": "15:20", "tc": "16:20", "d": 15, "m": "Pause", "k": "b", "len": "15 min", "site": "", "calls": []}, {"t": "15:35", "tc": "16:35", "d": 35, "m": "Audit 2", "k": "r", "len": "Jusqu'à 35 min", "site": "", "calls": []}, {"t": "16:10", "tc": "17:10", "d": 20, "m": "Débrief en salle", "k": "p", "len": "20 min", "site": "", "calls": []}, {"t": "16:30", "tc": "17:30", "d": 10, "m": "Clôture du jour 1", "k": "p", "len": "10 min", "site": "", "calls": []}, {"t": "", "tc": "19:30", "d": 0, "m": "Soirée avec Nicolas Sadirac", "k": "p", "len": "Soirée", "site": "ceran", "calls": []}], "2": [{"t": "09:00", "tc": "09:00", "d": 15, "m": "Ouverture, coût, démo Cowork", "k": "p", "len": "15 min", "site": "", "calls": [[0, "Bonjour. Aujourd'hui vous changez de binôme : regardez la liste. Installez-vous, dites-vous votre métier et lisez-vous votre papier de la quête 0."], [3, "La conversation avec Copilot est comprise dans la licence. Cowork, lui, se paie en crédits, à chaque travail lancé. Et ces crédits sont partagés par toute la salle : ce que vous dépensez, les autres ne l'ont plus. La règle du jour : une demande bien cadrée, une correction, une relance, puis vous nous appelez."], [5, "Je vous montre en cinq minutes ce que vous allez faire ce matin."], [10, "Chacun travaille sur son compte, côte à côte. Personne ne passe à l'étape suivante avant que l'autre ait fini."], [12, "Ouvrez la quête 3. Vous avez une heure, et vous commencez par la vidéo."]]}, {"t": "09:15", "tc": "09:15", "d": 60, "m": "Quête 3 : déléguer", "k": "q", "len": "1 h", "site": "", "calls": [[0, "Regardez la vidéo de la quête, ensemble."], [5, "Étape 1 : chacun confie le point hebdomadaire à Cowork, sur son compte, puis vérifie une action dans le fichier cité."], [25, "Étape 2 : la tâche planifiée. Lisez la consigne à voix haute à votre binôme, puis mettez la tâche en pause dès qu'elle est créée."], [35, "Étape 3 : l'agent du service, à deux, sur le compte de A."], [50, "Vérifiez sur Automatisations que vos deux tâches sont en pause. Puis chacun répond au quiz de la quête, sur la plateforme."], [60, "C'est terminé. Quiz pas encore validé ? Finissez-le maintenant. Dites à votre binôme une chose qui vous a aidé. Quinze minutes de pause."]]}, {"t": "10:15", "tc": "10:15", "d": 15, "m": "Pause", "k": "b", "len": "15 min", "site": "", "calls": []}, {"t": "10:30", "tc": "10:30", "d": 120, "m": "Défi en équipe", "k": "q", "len": "2 h", "site": "", "calls": [[0, "La vidéo du défi, ensemble. Puis votre service, en une minute."], [5, "Étape 1 : le projet du service. A est au clavier."], [15, "Étape 2 : le rapport de la semaine, avec Cowork. B est au clavier."], [40, "Étape 3 : la tâche planifiée. C est au clavier. Elle doit tourner une fois avant 13 h."], [55, "Étape 4 : le tableau de bord et cinq diapositives. A est au clavier. Revenez sur Conversation."], [75, "Étape 5 : la page d'accueil de reprise, dans un bloc-notes. B est au clavier. C'est elle que nous testerons."], [95, "Étape 6 : une forme dérivée, une seule. C est au clavier."], [105, "Le rendu : A crée le dossier le-raid sur onedrive.com, vos six captures dedans."], [110, "Dix minutes. Relisez votre mode opératoire comme si vous ne connaissiez pas le service."], [120, "C'est terminé. Bravo. Bon déjeuner."]]}, {"t": "12:30", "tc": "12:30", "d": 60, "m": "Déjeuner", "k": "b", "len": "1 h", "site": "", "calls": []}, {"t": "13:30", "tc": "13:30", "d": 35, "m": "Test de reprise", "k": "r", "len": "10 min par équipe", "site": "", "calls": [[0, "Ouvrez le bloc-notes de l'équipe, la page du mode opératoire. Lisez-la une fois, en silence"], [1, "Suivez le mode opératoire pour produire le rapport. Un membre tape ce que vous dictez, sans commentaire"], [6, "Ouvrez le rapport. Choisissez un chiffre et demandez son fichier d'origine"], [8, "Vous pouvez parler. Qu'est-ce que je devais trouver, et où ? » Puis ce qui a marché, et un conseil"]]}, {"t": "Puis", "tc": "Puis", "d": 42, "m": "Présentations", "k": "p", "len": "7 min par équipe", "site": "", "calls": [[0, "L'équipe branche son ordinateur"], [1, "Les quatre phrases, avec l'écran"], [5, "Une phrase par personne : « Voilà ce que je ne ferai plus comme avant."], [6, "Applaudissements. Une phrase de vous sur ce qui était fort. Équipe suivante"]]}, {"t": "Puis", "tc": "Puis", "d": 45, "m": "Atelier de clôture", "k": "p", "len": "45 min", "site": "", "calls": [[0, "Dernière étape : préparer votre lundi. Reprenez votre papier de la quête 0 et ouvrez votre kit."], [2, "Trois lignes au plus : ce que vous faites dès lundi."], [10, "Complétez la consigne du kit : chaque jour choisi, à partir de l'endroit où chercher, produis tel document, dans tel format."], [18, "Échangez vos écrans. Montrez à votre binôme ce que vous ne comprenez pas."], [30, "Sur la carte : le nom de votre tâche, sans votre nom. Puis téléchargez votre kit."], [40, "Vérifiez que le kit est bien sur votre ordinateur : l'environnement du pilote sera supprimé."]]}, {"t": "Puis", "tc": "Puis", "d": 10, "m": "Au revoir", "k": "p", "len": "10 min", "site": "", "calls": [[0, "Dernière étape : préparer votre lundi. Reprenez votre papier de la quête 0 et ouvrez votre kit."], [2, "Trois lignes au plus : ce que vous faites dès lundi."], [10, "Complétez la consigne du kit : chaque jour choisi, à partir de l'endroit où chercher, produis tel document, dans tel format."], [18, "Échangez vos écrans. Montrez à votre binôme ce que vous ne comprenez pas."], [30, "Sur la carte : le nom de votre tâche, sans votre nom. Puis téléchargez votre kit."], [40, "Vérifiez que le kit est bien sur votre ordinateur : l'environnement du pilote sera supprimé."]]}]}</script>
+<script>
+{
+  const D = JSON.parse(document.getElementById('pdata').textContent);
+  const $ = id => document.getElementById(id);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const store = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+  const KL = {p: 'Toute la salle', q: 'Quête', r: 'Audit ou test', b: 'Pause'};
+  let S = Object.assign({day: '1', site: 'oujda', mode: 'manual', idx: 0, start: null, left: null, running: false}, store.get('proj') || {});
+  try { const st = localStorage.getItem('g:site'); if (st && !store.get('proj')) S.site = st; } catch (e) {}
+  const save = () => store.set('proj', S);
+  const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const items = () => D[S.day].filter(i => !i.site || i.site === S.site).map(i => Object.assign({}, i));
+  const withTimes = () => {
+    const it = items(); let prev = null;
+    it.forEach(i => { const t = S.site === 'ceran' ? i.tc : i.t; i.at = t && t.includes(':') ? toMin(t) : (prev ? prev.at + (prev.d || 0) : 0); i.dur = (i.d || 0) * 60; prev = i; });
+    return it;
+  };
+  const fmt = s => { const neg = s < 0; s = Math.abs(Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (neg ? '+' : '') + (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
+  const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  let lastKey = '';
+  const beep = () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .35].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, a.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + t + .3); o.start(a.currentTime + t); o.stop(a.currentTime + t + .32); }); } catch (e) {} };
+  let beeped = false;
+  const tick = () => {
+    const it = withTimes();
+    let i, elapsed, pre = 0, done = false;
+    if (S.mode === 'clock') {
+      const n = nowMin();
+      i = it.findIndex((x, k) => n >= x.at && (k === it.length - 1 || n < it[k + 1].at));
+      if (i < 0) i = n < it[0].at ? 0 : it.length - 1;
+      elapsed = (n - it[i].at) * 60;
+      const last = it[it.length - 1];
+      if (n < it[0].at) { pre = (it[0].at - n) * 60; elapsed = 0; }
+      else if (n >= last.at + (last.d || 0)) done = true;
+    } else {
+      i = Math.min(S.idx, it.length - 1);
+      const dur = it[i].dur;
+      const left = S.running ? S.left - (Date.now() - S.start) / 1000 : (S.left == null ? dur : S.left);
+      elapsed = dur - left;
+    }
+    const cur = it[i], dur = cur.dur, left = dur - elapsed;
+    const key = S.day + S.site + S.mode + i + (done ? 'd' : '') + (pre ? 'p' : '');
+    if (key !== lastKey) {
+      lastKey = key; beeped = false;
+      const now = $('now'); if (!calm) { now.classList.remove('swap'); void now.offsetWidth; now.classList.add('swap'); }
+      $('chip').textContent = done ? 'Journée' : pre ? 'Bientôt' : KL[cur.k]; $('chip').className = 'chip k-' + (done ? 'b' : cur.k);
+      $('title').textContent = done ? 'Fin de la journée' : cur.m;
+      $('list').innerHTML = it.map((x, k) => '<li class="k-' + x.k + '" data-k="' + k + '"><time>' + hhmm(x.at) + '</time><span></span><em></em></li>').join('');
+      [...$('list').children].forEach((li, k) => { li.children[1].textContent = it[k].m; li.children[2].textContent = it[k].d ? it[k].len : ''; });
+    }
+    [...$('list').children].forEach((li, k) => { li.classList.toggle('cur', !done && k === i); li.classList.toggle('past', done || k < i); li.classList.toggle('nxt', k === i + 1); });
+    const over = !done && !pre && dur > 0 && left < 0;
+    document.body.classList.toggle('over', over);
+    document.body.classList.toggle('paused', S.mode === 'manual' && !S.running);
+    const tt = done ? hhmm(nowMin()) : pre ? fmt(pre) : dur ? fmt(left) : hhmm(cur.at);
+    $('time').textContent = tt; $('time').classList.toggle('long', tt.length > 6);
+    $('prog').style.setProperty('--p', dur ? Math.max(0, Math.min(100, left / dur * 100)) + '%' : '0%');
+    const end = S.mode === 'clock' ? cur.at + dur / 60 : nowMin() + Math.max(0, left) / 60;
+    $('meta').innerHTML = '';
+    const add = (a, b) => { const sp = document.createElement('span'); sp.textContent = a + ' '; const bb = document.createElement('b'); bb.textContent = b; sp.appendChild(bb); $('meta').appendChild(sp); };
+    if (pre) add('Commence à', hhmm(cur.at));
+    else if (done) add('Merci', S.day === '1' ? 'à demain' : 'et bon retour');
+    else { if (dur) add(over ? 'Temps écoulé depuis' : 'Fin prévue', over ? fmt(-left).replace('+', '') : hhmm(end)); if (it[i + 1]) add('Ensuite', it[i + 1].m); }
+    const em = Math.floor(Math.max(0, elapsed) / 60);
+    const call = done || pre ? null : (cur.calls || []).filter(c => c[0] <= em).pop();
+    const step = $('step');
+    const txt = call ? call[1] : '';
+    if (step.dataset.t !== txt) { step.dataset.t = txt; step.innerHTML = ''; if (txt) { const sm = document.createElement('small'); sm.textContent = 'Minute ' + call[0]; step.appendChild(sm); step.appendChild(document.createTextNode(txt)); if (!calm) step.animate([{opacity: 0}, {opacity: 1}], {duration: 500}); } }
+    if (over && !beeped && S.mode === 'manual' && S.running) { beeped = true; beep(); }
+    $('play').textContent = S.running ? '❚❚ Pause' : '▶ Démarrer';
+    $('ctrl').hidden = S.mode !== 'manual';
+    $('clock').textContent = new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+  };
+  const curDur = () => { const it = withTimes(); return it[Math.min(S.idx, it.length - 1)].dur; };
+  const setIdx = k => { S.idx = k; S.left = curDur(); S.start = Date.now(); save(); tick(); };
+  const sync = () => {
+    [['gday', 'day'], ['gsite', 'site'], ['gmode', 'mode']].forEach(([g, k]) => [...$(g).children].forEach(b => b.classList.toggle('on', b.dataset.v === S[k])));
+  };
+  [['gday', 'day'], ['gsite', 'site'], ['gmode', 'mode']].forEach(([g, k]) => $(g).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; S[k] = b.dataset.v;
+    if (k === 'day') { S.idx = 0; S.running = false; S.left = null; }
+    if (k === 'site') { try { localStorage.setItem('g:site', S.site); } catch (er) {} }
+    save(); sync(); tick();
+  }));
+  $('play').addEventListener('click', () => {
+    if (S.running) { S.left = S.left - (Date.now() - S.start) / 1000; S.running = false; }
+    else { if (S.left == null) S.left = curDur(); S.start = Date.now(); S.running = true; }
+    save(); tick();
+  });
+  const bump = s => { if (S.left == null) S.left = curDur(); if (S.running) { S.left -= (Date.now() - S.start) / 1000; S.start = Date.now(); } S.left += s; save(); tick(); };
+  $('plus').addEventListener('click', () => bump(60));
+  $('minus').addEventListener('click', () => bump(-60));
+  $('next').addEventListener('click', () => { const n = withTimes().length; setIdx(Math.min(S.idx + 1, n - 1)); });
+  $('reset').addEventListener('click', () => { S.left = curDur(); S.start = Date.now(); save(); tick(); });
+  $('list').addEventListener('click', e => { const li = e.target.closest('li'); if (!li || S.mode !== 'manual') return; S.running = false; setIdx(+li.dataset.k); });
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input')) return;
+    if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+    if (e.key === 'ArrowRight') $('next').click();
+    if (e.key === 'f') $('fs').click();
+  });
+  $('fs').addEventListener('click', () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} });
+  let idle; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3500); };
+  ['mousemove', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, wake));
+  wake(); sync(); tick(); setInterval(tick, 500);
+}
+</script>
+</body></html>
