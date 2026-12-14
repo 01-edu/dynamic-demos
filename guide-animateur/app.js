@@ -106,11 +106,11 @@
       const fill = () => {
         panel.style.setProperty('--mc', m.id === 'mail' ? 'var(--warm)' : PH[m.ph]);
         let h = '<div class="mh"><b>' + lab(m) + '</b><h3>' + esc(m.t) + '</h3><div class="whos">' + m.who.map(w => '<span class="whochip w-' + w + '">' + esc(DATA.who[w]) + '</span>').join('') + '</div></div>';
-        if (m.id === 'env') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : à J-10. Comptes chargés et Teams prêts avant le mail de bienvenue de J-7.', 'CERAN: at D-10. Accounts loaded and Teams ready before the D-7 welcome mail.') : T('Oujda : à J-7. Comptes chargés et Teams prêts avant le mail de bienvenue de J-4.', 'Oujda: at D-7. Accounts loaded and Teams ready before the D-4 welcome mail.')) + '</p>';
+        if (m.id === 'env') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : à J-10. Tout est prêt avant les mails de J-7.', 'CERAN: at D-10. Everything is ready before the D-7 mails.') : T('Oujda : à J-7. Tout est prêt avant les mails de J-4.', 'Oujda: at D-7. Everything is ready before the D-4 mails.')) + '</p>';
         if (m.id === 'load') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : à J-8, avant le mail.', 'CERAN: at D-8, before the mail.') : T('Oujda : à J-4, le lendemain du mail. La quête 0 n\'a pas besoin des fichiers.', 'Oujda: at D-4, the day after the mail. Quest 0 does not need the files.')) + '</p>';
-        if (m.id === 'mail') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : envoyé à J-7 par l\'équipe 01Edu, depuis l\'adresse de contact du pilote.', 'CERAN: sent at D-7 by the 01Edu team, from the pilot contact address.') : T('Oujda : envoyé à J-4 par l\'équipe 01Edu, depuis l\'adresse de contact du pilote.', 'Oujda: sent at D-4 by the 01Edu team, from the pilot contact address.')) + T(' Les comptes doivent exister avant l\'envoi.', ' The accounts must exist before sending.') + '</p>';
+        if (m.id === 'mail') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : envoyés à J-7 depuis copilotpiscine@01edu.ai.', 'CERAN: sent at D-7 from copilotpiscine@01edu.ai.') : T('Oujda : envoyés à J-4 depuis copilotpiscine@01edu.ai.', 'Oujda: sent at D-4 from copilotpiscine@01edu.ai.')) + T(' Les comptes doivent exister avant l\'envoi.', ' The accounts must exist before sending.') + '</p>';
         h += '<ul class="tasks">' + m.tasks.map((t, i) => '<li class="w-' + t[0] + '"><label><input type="checkbox" data-k="' + m.id + '-' + i + '"><span><small>' + esc(DATA.who[t[0]]) + '</small>' + fr(t[1]) + '</span></label></li>').join('') + '</ul>';
-        if (m.link) h += '<a class="golink" href="' + m.link + '">' + T('Ouvrir la page du ', 'Open the page of ') + esc(m.t.toLowerCase()) + ' →</a>';
+        if (m.link) h += '<a class="golink" href="' + m.link + '">' + (m.ll ? esc(m.ll) : T('Ouvrir la page du ', 'Open the page of ') + esc(m.t.toLowerCase())) + ' →</a>';
         panel.innerHTML = h; bindChecks(panel);
       };
       anim ? fade([panel], fill) : fill();
@@ -282,3 +282,32 @@
     load();
   }
 }
+
+// ---------- mails page: copy a mail's text ----------
+document.querySelectorAll('button[data-copy]').forEach(btn => {
+  const body = document.getElementById(btn.dataset.copy); if (!body) return;
+  const text = () => {
+    const out = [];
+    [...body.children].forEach(el => {
+      const t = el.tagName;
+      if (t === 'UL') out.push([...el.children].map(li => '- ' + li.innerText.trim()).join('\n'), '');
+      else if (t === 'OL') out.push([...el.children].map((li, i) => (i + 1) + '. ' + li.innerText.trim()).join('\n'), '');
+      else if (t === 'H4') out.push(el.innerText.trim().toUpperCase());
+      else out.push(el.innerText.trim(), '');
+    });
+    return out.join('\n').trim();
+  };
+  const label = btn.textContent;
+  const say = s => { btn.textContent = s; setTimeout(() => { btn.textContent = label; }, 2200); };
+  btn.addEventListener('click', async () => {
+    const s = text();
+    try { await navigator.clipboard.writeText(s); say(btn.dataset.ok); }
+    catch (e) {
+      try {
+        const ta = document.createElement('textarea'); ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove();
+        say(ok ? btn.dataset.ok : btn.dataset.ko);
+      } catch (e2) { say(btn.dataset.ko); }
+    }
+  });
+});

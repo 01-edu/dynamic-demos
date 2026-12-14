@@ -524,3 +524,22 @@ blockquote.bnote{border-color:var(--warm);background:var(--warmbg)}
 .mbox.warn h3{color:var(--warm)}
 .mbox .never{font:700 13px var(--mono);color:var(--warm);margin:0}
 @media (max-width:900px){.mgrid{grid-template-columns:1fr}.mside{position:static}}
+.shot a{display:block;border:2px solid var(--edge);background:var(--raise);transition:border-color .2s}
+.shot a:hover,.shot a:focus-visible{border-color:var(--violet)}
+.astep>h3{display:flex;gap:12px;align-items:baseline}
+.anum{font:700 15px var(--mono);color:var(--bg,#0d0d0d);background:var(--green,#00e05a);padding:3px 9px;flex:none}
+.astep ol,.astep ul{padding-left:22px;margin:8px 0}.astep li{margin:5px 0}
+.atoc{columns:2;column-gap:28px;padding-left:22px;margin:14px 0 0;font-size:15px}.atoc li{margin:4px 0;break-inside:avoid}
+@media(max-width:700px){.atoc{columns:1}}
+.gmapb .adminfirst{border:2px solid var(--violet);background:var(--violetbg);padding:12px 16px;margin:0 0 14px;font-size:16px}
+.gmapb .hint{margin-top:14px}
+.mbar{display:flex;justify-content:flex-end;padding:10px 16px;border-bottom:1px solid var(--edge)}
+.mbody{padding:16px;font-size:15px;line-height:1.55}
+.mbody h4{font:600 14px var(--mono);margin:18px 0 6px;color:var(--green)}
+.mbody p{margin:0 0 8px}
+.mbody ul,.mbody ol{margin:0 0 8px;padding-left:22px;display:grid;gap:4px}
+.mph{background:var(--warmbg);color:var(--warm);padding:0 4px;font:600 13px var(--mono)}
+.amail{margin:0 0 14px;padding:12px 16px;border-left:4px solid var(--green);background:var(--raise);font-size:15px}
+.amail p{margin:0 0 8px}.amail p:last-child{margin:0}
+.mhead b span{font:inherit;color:inherit}
+.tile{align-content:start}
