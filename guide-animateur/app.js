@@ -41,7 +41,7 @@
   // cases à cocher, gardées dans ce navigateur
   const bindChecks = scope => {
     const page = location.pathname.split('/').pop() || 'index';
-    scope.querySelectorAll('input[type=checkbox]').forEach(box => {
+    scope.querySelectorAll('input[type=checkbox]:not([data-sk])').forEach(box => {
       const k = 'g:' + page + ':' + (box.dataset.k || [...document.querySelectorAll('input[type=checkbox]')].indexOf(box));
       box.checked = store.get(k) === '1';
       box.addEventListener('change', () => store.set(k, box.checked ? '1' : '0'));
@@ -89,41 +89,114 @@
   };
   document.querySelectorAll('.site button').forEach(b => b.addEventListener('click', () => { site = b.dataset.site; store.set('g:site', site); applySite(); }));
 
+  // cases du parcours partagées par toute l'équipe (base de l'artefact), sinon ce navigateur
+  const SH = {db: null, user: null, ticks: {}, ready: false, ro: false, names: {}, repaint: null};
+  const skey = k => (site + '_' + k).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const lkey = k => 'g:parcours:' + site + ':' + k;
+  const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(EN ? 'en-GB' : 'fr-FR', {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString(EN ? 'en-GB' : 'fr-FR', {hour: '2-digit', minute: '2-digit'}); };
+  const paintOne = box => {
+    const k = box.dataset.sk, li = box.closest('li'), by = li && li.querySelector('.tby');
+    if (SH.ready) {
+      const t = SH.ticks[skey(k)];
+      box.checked = !!(t && t.checked);
+      if (by) by.textContent = (t && t.checked) ? ((SH.names[t.by] || T('Quelqu\'un', 'Someone')) + ' · ' + when(t.at)) : '';
+      box.disabled = SH.ro;
+    } else {
+      box.checked = store.get(lkey(k)) === '1';
+      if (by) by.textContent = '';
+    }
+  };
+  const bindShared = scope => {
+    scope.querySelectorAll('input[data-sk]').forEach(box => {
+      paintOne(box);
+      box.addEventListener('change', async () => {
+        const k = box.dataset.sk, val = box.checked;
+        if (!SH.ready || !SH.db) { store.set(lkey(k), val ? '1' : '0'); return; }
+        if (SH.ro) { box.checked = !val; return; }
+        box.disabled = true;
+        try {
+          const uid = SH.user ? await SH.user.id() : null;
+          await SH.db.collection('ticks').doc(skey(k)).set({checked: val, by: uid || '', at: new Date().toISOString(), site: site, item: k});
+        } catch (e) {
+          box.checked = !val;
+          if (e && e.code === 'invalid_argument') SH.ro = true;
+        }
+        box.disabled = SH.ro;
+      });
+    });
+  };
+  (async () => {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    let db = null;
+    try { db = await window.claude.use('db'); } catch (e) { db = null; }
+    if (!db) return;
+    try { SH.user = await window.claude.use('user'); } catch (e) { SH.user = null; }
+    if (SH.user) { try { if ((await SH.user.can('data.write')) === false) SH.ro = true; } catch (e) {} }
+    SH.db = db;
+    db.collection('ticks').onSnapshot(async snap => {
+      const t = {};
+      snap.docs.forEach(d => { t[d.id] = d.data(); });
+      SH.ticks = t; SH.ready = true;
+      const ids = [...new Set(Object.values(t).map(x => x && x.by).filter(Boolean))];
+      if (SH.user && ids.length) { try { const ps = await SH.user.profiles(ids); ids.forEach(id => { SH.names[id] = (ps[id] && ps[id].name) || ''; }); } catch (e) {} }
+      document.querySelectorAll('input[data-sk]').forEach(paintOne);
+    }, () => {});
+  })();
+  listeners.push(() => document.querySelectorAll('input[data-sk]').forEach(paintOne));
+
   // flèche du parcours
   const arrow = document.getElementById('arrow');
   if (arrow && DATA && DATA.ms) {
     const nodes = document.getElementById('nodes'), panel = document.getElementById('mpanel'), q0 = document.getElementById('q0');
     const PH = {avant: 'var(--violet)', pendant: 'var(--green)', apres: 'var(--mute)'};
     const jOf = m => m.jo !== undefined ? (site === 'ceran' ? m.jc : m.jo) : m.j;
-    const minJ = () => Math.min(...DATA.ms.map(m => jOf(m)));
+    const vis = m => !m.only || m.only === site;
+    const VMS = () => DATA.ms.filter(vis);
+    const minJ = () => Math.min(...VMS().map(m => jOf(m)));
     const pos = j => { const lo = minJ(); return j < 0 ? 4 + (j - lo) / (-1 - lo) * 50 : j <= 2 ? 62 + (j - 1) * 6 : 76 + (j - 3) / 13 * 21; };
-        const lab = m => m.jl || T('J', 'D') + jOf(m);
-    let sel = 'env';
-    nodes.innerHTML = DATA.ms.map((m, i) => '<button type="button" class="node ' + (m.ph === 'pendant' ? 'ph-p' : m.ph === 'apres' ? 'ph-a' : '') + (m.id === 'mail' ? ' mail' : '') + '" style="--i:' + i + '" data-id="' + m.id + '"><span class="j"></span><span class="dot"></span><span class="t">' + esc(m.t) + '</span></button>').join('');
+    const lab = m => m.jl || T('J', 'D') + jOf(m);
+    const dayOf = m => {
+      const st = DATA.start && DATA.start[site]; if (!st) return '';
+      const j = jOf(m), d = new Date(st + 'T12:00:00');
+      d.setDate(d.getDate() + (j < 0 ? j : j - 1));
+      return d.toLocaleDateString(EN ? 'en-GB' : 'fr-FR', {weekday: 'short', day: 'numeric', month: 'short'});
+    };
+    const isMail = m => !!m.mail;
+    const first = () => (VMS().find(m => m.ph === 'avant') || VMS()[0]).id;
+    let sel = first();
+    nodes.innerHTML = DATA.ms.map((m, i) => '<button type="button" class="node ' + (m.ph === 'pendant' ? 'ph-p' : m.ph === 'apres' ? 'ph-a' : '') + (isMail(m) ? ' mail' : '') + '" style="--i:' + i + '" data-id="' + esc(m.id) + '"><span class="j"></span><span class="dot"></span><span class="t">' + esc(m.t) + '</span></button>').join('');
     const show = (id, anim) => {
       sel = id; const m = DATA.ms.find(x => x.id === id);
       nodes.querySelectorAll('.node').forEach(n => n.classList.toggle('on', n.dataset.id === id));
       const fill = () => {
-        panel.style.setProperty('--mc', m.id === 'mail' ? 'var(--warm)' : PH[m.ph]);
-        let h = '<div class="mh"><b>' + lab(m) + '</b><h3>' + esc(m.t) + '</h3><div class="whos">' + m.who.map(w => '<span class="whochip w-' + w + '">' + esc(DATA.who[w]) + '</span>').join('') + '</div></div>';
-        if (m.id === 'env') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : à J-10. Tout est prêt avant les mails de J-7.', 'CERAN: at D-10. Everything is ready before the D-7 mails.') : T('Oujda : à J-7. Tout est prêt avant les mails de J-4.', 'Oujda: at D-7. Everything is ready before the D-4 mails.')) + '</p>';
-        if (m.id === 'load') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : à J-8, avant le mail.', 'CERAN: at D-8, before the mail.') : T('Oujda : à J-4, le lendemain du mail. La quête 0 n\'a pas besoin des fichiers.', 'Oujda: at D-4, the day after the mail. Quest 0 does not need the files.')) + '</p>';
-        if (m.id === 'mail') h += '<p class="small2">' + (site === 'ceran' ? T('CERAN : envoyés à J-7 depuis copilotpiscine@01edu.ai.', 'CERAN: sent at D-7 from copilotpiscine@01edu.ai.') : T('Oujda : envoyés à J-4 depuis copilotpiscine@01edu.ai.', 'Oujda: sent at D-4 from copilotpiscine@01edu.ai.')) + T(' Les comptes doivent exister avant l\'envoi.', ' The accounts must exist before sending.') + '</p>';
-        h += '<ul class="tasks">' + m.tasks.map((t, i) => '<li class="w-' + t[0] + '"><label><input type="checkbox" data-k="' + m.id + '-' + i + '"><span><small>' + esc(DATA.who[t[0]]) + '</small>' + fr(t[1]) + '</span></label></li>').join('') + '</ul>';
+        panel.style.setProperty('--mc', isMail(m) ? 'var(--warm)' : PH[m.ph]);
+        const dd = dayOf(m);
+        let h = '<div class="mh"><b>' + lab(m) + '</b>' + (dd ? '<span class="mdate">' + esc(dd) + '</span>' : '') + '<h3>' + esc(m.t) + '</h3><div class="whos">' + m.who.map(w => '<span class="whochip w-' + w + '">' + esc(DATA.who[w]) + '</span>').join('') + '</div></div>';
+        if (m.note) h += '<p class="small2">' + fr(m.note) + '</p>';
+        else if (m.id === 'env') h += '<p class="small2">' + T('CERAN : à J-10. Tout est prêt avant les mails de J-7.', 'CERAN: at D-10. Everything is ready before the D-7 mails.') + '</p>';
+        else if (m.id === 'load') h += '<p class="small2">' + T('CERAN : à J-8, avant les mails.', 'CERAN: at D-8, before the mails.') + '</p>';
+        else if (m.id === 'mail') h += '<p class="small2">' + T('CERAN : envoyés à J-7. Les comptes doivent exister avant l\'envoi.', 'CERAN: sent at D-7. The accounts must exist before sending.') + '</p>';
+        h += '<ul class="tasks">' + m.tasks.map((t, i) => (t[2] && t[2] !== site) ? '' : '<li class="w-' + t[0] + '"><label><input type="checkbox" data-sk="' + esc(m.id + '-' + i) + '"><span><small>' + esc(DATA.who[t[0]]) + '</small>' + fr(t[1]) + '<em class="tby"></em></span></label></li>').join('') + '</ul>';
         if (m.link) h += '<a class="golink" href="' + m.link + '">' + (m.ll ? esc(m.ll) : T('Ouvrir la page du ', 'Open the page of ') + esc(m.t.toLowerCase())) + ' →</a>';
-        panel.innerHTML = h; bindChecks(panel);
+        panel.innerHTML = h; bindShared(panel); rename(panel);
       };
       anim ? fade([panel], fill) : fill();
     };
     const place = () => {
       const seen = {};
-      DATA.ms.forEach(m => { const n = nodes.querySelector('[data-id="' + m.id + '"]'); const j = jOf(m); const off = (seen[j] || 0) * 4.5; seen[j] = (seen[j] || 0) + 1; n.style.left = (pos(j) + off) + '%'; n.querySelector('.j').textContent = seen[j] > 1 ? '' : lab(m); });
-      const mj = jOf(DATA.ms.find(x => x.id === 'mail'));
+      DATA.ms.forEach(m => {
+        const n = nodes.querySelector('[data-id="' + m.id + '"]');
+        n.hidden = !vis(m); if (n.hidden) return;
+        const j = jOf(m); const off = (seen[j] || 0) * 4.5; seen[j] = (seen[j] || 0) + 1;
+        n.style.left = (pos(j) + off) + '%'; n.querySelector('.j').textContent = seen[j] > 1 ? '' : lab(m);
+      });
+      const mm = VMS().find(isMail), mj = mm ? jOf(mm) : -4;
       q0.style.left = pos(mj) + '%'; q0.style.width = (pos(-1) - pos(mj)) + '%';
-      if (sel === 'mail' || sel === 'env' || sel === 'load') show(sel, true);
+      const cur = DATA.ms.find(x => x.id === sel);
+      show(cur && vis(cur) ? sel : first(), true);
     };
     nodes.addEventListener('click', e => { const n = e.target.closest('.node'); if (n) show(n.dataset.id, true); });
-    listeners.push(place); place(); show(sel, false);
+    listeners.push(place); place();
   }
 
   // règles d'annonces de temps

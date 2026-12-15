@@ -543,3 +543,7 @@ blockquote.bnote{border-color:var(--warm);background:var(--warmbg)}
 .amail p{margin:0 0 8px}.amail p:last-child{margin:0}
 .mhead b span{font:inherit;color:inherit}
 .tile{align-content:start}
+.tasks .tby{display:inline-block;width:100%;font:600 11.5px var(--mono);color:var(--green);margin-top:3px;font-style:normal;text-decoration:none;opacity:1}
+.tasks .tby:empty{display:none}
+.tasks input:disabled+span{opacity:.75}
+.mpanel .mh .mdate{font:600 13px var(--mono);color:var(--mute);margin-right:4px}
